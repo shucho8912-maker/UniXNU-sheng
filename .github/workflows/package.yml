@@ -253,7 +253,7 @@ jobs:
           if ! command -v dtc >/dev/null; then
             curl -fsSL "https://github.com/dgibson/dtc/archive/refs/tags/v1.7.2.tar.gz" -o /tmp/dtc.tar.gz
             tar -xzf /tmp/dtc.tar.gz -C /tmp
-            make -C /tmp/dtc-1.7.2 -j"$(sysctl -n hw.ncpu)" EXTRA_CFLAGS="-Wno-unknown-warning-option" dtc fdtget fdtput
+            make -C /tmp/dtc-1.7.2 -j"$(sysctl -n hw.ncpu)" EXTRA_CFLAGS="-w" dtc fdtget fdtput
             sudo install -m 755 /tmp/dtc-1.7.2/dtc /tmp/dtc-1.7.2/fdtget /tmp/dtc-1.7.2/fdtput /usr/local/bin/
           fi
 
