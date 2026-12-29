@@ -231,19 +231,9 @@ jobs:
           mkdir -p /tmp/llvm15
           tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15 --strip-components=2 clang+llvm-15.0.7-x86_64-apple-darwin21.0/bin
           find /tmp/llvm15 -maxdepth 2 -name 'lld*' -print
-          LLD_LINK=$(find /tmp/llvm15 -type f -name 'lld-link' | head -1)
-          if [ -n "$LLD_LINK" ]; then
-            chmod +x "$LLD_LINK"
-            ln -sf "$LLD_LINK" "$TOOLCHAIN_DIR/lld-link"
-          else
-            echo "lld-link missing in LLVM 15 tarball; trying lld -flavor link shim"
-            LLD=$(find /tmp/llvm15 -type f -name 'lld' | head -1)
-            if [ -n "$LLD" ]; then
-              chmod +x "$LLD"
-              printf '#!/bin/sh\nexec "%s" -flavor link "$@"\n' "$LLD" > "$TOOLCHAIN_DIR/lld-link"
-              chmod +x "$TOOLCHAIN_DIR/lld-link"
-            fi
-          fi
+          LLD_LINK=/tmp/llvm15/lld-link
+          [ -x "$LLD_LINK" ] || { echo "missing lld-link in extracted LLVM 15 bin"; exit 1; }
+          ln -sf "$LLD_LINK" "$TOOLCHAIN_DIR/lld-link"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
