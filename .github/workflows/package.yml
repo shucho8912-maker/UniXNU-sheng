@@ -216,24 +216,21 @@ jobs:
           # every dependency from source (2+ hours). Reuse prebuilt tools only.
           LLVM_PREFIX="/usr/local/opt/llvm@22"
           [ -x "$LLVM_PREFIX/bin/clang" ] || LLVM_PREFIX="/usr/local/opt/llvm@20"
-          {
-            echo "$HOME/.cargo/bin"
-            echo "$LLVM_PREFIX/bin"
-          } >> "$GITHUB_PATH"
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
-          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
-            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
-          done
-          # lld-link is not in Homebrew's llvm formula; fetch official prebuilt
-          # LLVM 15 macOS x86_64 toolchain and take only lld-link.
+          # Homebrew's llvm@22 on Intel has clang but no lld-link, and LLVM 22's
+          # official macOS tarball is arm64-only. Use the official LLVM 15.0.7
+          # macOS x86_64 tarball as a complete, version-matched CLANGPDB toolchain.
           curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/clang+llvm-15.0.7-x86_64-apple-darwin21.0.tar.xz" -o /tmp/llvm15.tar.xz
           mkdir -p /tmp/llvm15
           tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15 --strip-components=2 clang+llvm-15.0.7-x86_64-apple-darwin21.0/bin
-          find /tmp/llvm15 -maxdepth 2 -name 'lld*' -print
-          LLD_LINK=/tmp/llvm15/lld-link
-          [ -x "$LLD_LINK" ] || { echo "missing lld-link in extracted LLVM 15 bin"; exit 1; }
-          ln -sf "$LLD_LINK" "$TOOLCHAIN_DIR/lld-link"
+          for name in clang lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            [ -x "/tmp/llvm15/$name" ] || { echo "missing LLVM 15 tool: $name"; exit 1; }
+            ln -sf "/tmp/llvm15/$name" "$TOOLCHAIN_DIR/$name"
+          done
+          "$TOOLCHAIN_DIR/clang" --version | head -1
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$TOOLCHAIN_DIR" >> "$GITHUB_PATH"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
