@@ -268,6 +268,12 @@ jobs:
             tar -xzf /tmp/dtc.tar.gz -C /tmp
             make -C /tmp/dtc-1.7.2 -j"$(sysctl -n hw.ncpu)" EXTRA_CFLAGS="-w" dtc fdtget fdtput
             sudo install -m 755 /tmp/dtc-1.7.2/dtc /tmp/dtc-1.7.2/fdtget /tmp/dtc-1.7.2/fdtput /usr/local/bin/
+            # fdtget/fdtput link libfdt.dylib.1 by relative install_name.
+            sudo install -m 755 /tmp/dtc-1.7.2/libfdt/libfdt.dylib.1 /usr/local/lib/libfdt.dylib.1
+            for b in dtc fdtget fdtput; do
+              sudo install_name_tool -change libfdt.dylib.1 /usr/local/lib/libfdt.dylib.1 "/usr/local/bin/$b" 2>/dev/null || true
+            done
+            echo "DYLD_LIBRARY_PATH=/usr/local/lib" >> "$GITHUB_ENV"
           fi
 
           # mtools (mformat / mcopy)
