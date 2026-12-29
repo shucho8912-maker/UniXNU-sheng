@@ -233,15 +233,33 @@ jobs:
           # LLVM 15's llvm-objcopy rejects Mach-O --remove-section/--globalize-symbol
           # used by build-sheng-source-storage.py; EDK II CLANGPDB only needs
           # clang/lld-link/llvm-lib/llvm-rc, so a newer Mach-O llvm-objcopy is safe.
+          MACHO_OBJCOPY=""
           for cand in /usr/local/opt/llvm@22/bin/llvm-objcopy /usr/local/opt/llvm@20/bin/llvm-objcopy \
                       /usr/local/opt/llvm/bin/llvm-objcopy "$(xcrun --find llvm-objcopy 2>/dev/null || true)"; do
             if [ -n "$cand" ] && [ -x "$cand" ] && "$cand" --help 2>&1 | grep -q -- '--remove-section'; then
               ln -sf "$cand" "$TOOLCHAIN_DIR/llvm-objcopy"
+              MACHO_OBJCOPY="$cand"
               echo "Mach-O llvm-objcopy: $cand"
               break
             fi
           done
+          [ -n "$MACHO_OBJCOPY" ] || { echo "no Mach-O capable llvm-objcopy found"; exit 1; }
           "$TOOLCHAIN_DIR/llvm-objcopy" --version | head -1
+          # Many build scripts call `brew --prefix llvm` and use its absolute bin/
+          # path rather than PATH. On this runner that prefix exists but lacks
+          # llvm-objcopy; mirror the Mach-O capable tool set into it.
+          BREW_LLVM="$(brew --prefix llvm 2>/dev/null || true)"
+          if [ -n "$BREW_LLVM" ] && [ ! -x "$BREW_LLVM/bin/llvm-objcopy" ]; then
+            MACHO_BIN="$(dirname "$MACHO_OBJCOPY")"
+            mkdir -p "$BREW_LLVM/bin"
+            for name in llvm-objcopy llvm-objdump llvm-as llvm-nm llvm-ar llvm-ranlib llvm-strip llvm-config clang clang++; do
+              if [ -x "$MACHO_BIN/$name" ] && [ ! -e "$BREW_LLVM/bin/$name" ]; then
+                ln -sf "$MACHO_BIN/$name" "$BREW_LLVM/bin/$name"
+              fi
+            done
+            echo "brew llvm prefix completed from: $MACHO_BIN"
+          fi
+          "$(brew --prefix llvm)/bin/llvm-objcopy" --version | head -1
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           echo "$TOOLCHAIN_DIR" >> "$GITHUB_PATH"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
