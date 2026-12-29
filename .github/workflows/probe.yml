@@ -1,0 +1,15 @@
+name: runner-probe
+on: workflow_dispatch
+jobs:
+  intel26:
+    runs-on: macos-26-intel
+    steps:
+      - run: echo INTEL26_OK; sw_vers; ls /Applications/Xcode*
+  arm26:
+    runs-on: macos-26
+    steps:
+      - run: echo ARM26_OK; sw_vers; ls /Applications/Xcode*
+  xcode27:
+    runs-on: xcode-27
+    steps:
+      - run: echo XCODE27_OK; sw_vers; ls /Applications/Xcode*
