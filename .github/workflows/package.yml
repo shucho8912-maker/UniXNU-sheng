@@ -63,7 +63,7 @@ concurrency:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 360
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -210,21 +210,27 @@ jobs:
 
       - name: tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
-          BISON_PREFIX=$(brew --prefix bison)
-          # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
+          # macos-26-intel ships llvm@22, cmake, ninja, zstd, pkgconf, rustup,
+          # bison, unifdef and Apple aea/compression_tool. Homebrew publishes no
+          # x86_64 macOS bottles, so `brew install` here would compile LLVM and
+          # every dependency from source (2+ hours). Reuse prebuilt tools only.
+          LLVM_PREFIX="/usr/local/opt/llvm@22"
+          [ -x "$LLVM_PREFIX/bin/clang" ] || LLVM_PREFIX="/usr/local/opt/llvm@20"
           {
             echo "$HOME/.cargo/bin"
-            echo "$BISON_PREFIX/bin"
+            echo "$LLVM_PREFIX/bin"
           } >> "$GITHUB_PATH"
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
           for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
             ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
           done
-          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          # lld-link is not in Homebrew's llvm formula; fetch official prebuilt
+          # LLVM 15 macOS x86_64 toolchain and take only lld-link.
+          curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/clang+llvm-15.0.7-x86_64-apple-darwin21.0.tar.xz" -o /tmp/llvm15.tar.xz
+          mkdir -p /tmp/llvm15
+          tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15 --strip-components=2 clang+llvm-15.0.7-x86_64-apple-darwin21.0/bin/lld-link
+          ln -sf /tmp/llvm15/lld-link "$TOOLCHAIN_DIR/lld-link"
           echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
           echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
           echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
@@ -242,6 +248,29 @@ jobs:
           fi
           rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
           rustup default "$RUST_CHANNEL"
+
+          # dtc / fdtget / fdtput: tiny C sources
+          if ! command -v dtc >/dev/null; then
+            curl -fsSL "https://github.com/dgibson/dtc/archive/refs/tags/v1.7.2.tar.gz" -o /tmp/dtc.tar.gz
+            tar -xzf /tmp/dtc.tar.gz -C /tmp
+            make -C /tmp/dtc-1.7.2 -j"$(sysctl -n hw.ncpu)" dtc fdtget fdtput
+            sudo install -m 755 /tmp/dtc-1.7.2/dtc /tmp/dtc-1.7.2/fdtget /tmp/dtc-1.7.2/fdtput /usr/local/bin/
+          fi
+
+          # mtools (mformat / mcopy)
+          if ! command -v mformat >/dev/null; then
+            curl -fsSL "https://ftp.gnu.org/gnu/mtools/mtools-4.0.51.tar.bz2" -o /tmp/mtools.tar.bz2
+            tar -xjf /tmp/mtools.tar.bz2 -C /tmp
+            (cd /tmp/mtools-4.0.51 && ./configure --without-x && make -j"$(sysctl -n hw.ncpu)")
+            sudo install -m 755 /tmp/mtools-4.0.51/mformat /tmp/mtools-4.0.51/mcopy /usr/local/bin/
+          fi
+
+          # ipsw: official prebuilt macOS x86_64 binary
+          if ! command -v ipsw >/dev/null; then
+            curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.764/ipsw_3.1.764_macOS_x86_64.tar.gz" -o /tmp/ipsw.tar.gz
+            tar -xzf /tmp/ipsw.tar.gz -C /tmp
+            sudo install -m 755 /tmp/ipsw /usr/local/bin/
+          fi
 
           # Fail fast, naming the tool, before building.
           ok=1
