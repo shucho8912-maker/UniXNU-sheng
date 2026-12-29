@@ -272,10 +272,30 @@ jobs:
             sudo install -m 755 /tmp/ipsw /usr/local/bin/
           fi
 
+          # bison >= 3.7 is required by the Mesa IR3 parser (system bison is 2.7,
+          # and Intel macOS has no Homebrew bottle). Build the tiny GNU release once.
+          if ! command -v bison >/dev/null || ! bison --version | head -1 | grep -Eq ' (3\.[7-9]|[4-9][0-9]*)\.'; then
+            curl -fsSL "https://ftp.gnu.org/gnu/bison/bison-3.8.2.tar.xz" -o /tmp/bison.tar.xz
+            tar -xJf /tmp/bison.tar.xz -C /tmp
+            (cd /tmp/bison-3.8.2 && ./configure --prefix="$TOOLCHAIN_DIR/bison-root" && make -j"$(sysctl -n hw.ncpu)" && make install)
+            ln -sf "$TOOLCHAIN_DIR/bison-root/bin/bison" "$TOOLCHAIN_DIR/bison"
+          fi
+
+          # glslangValidator is required by the full Turnip Vulkan runtime build;
+          # Khronos publishes a universal macOS release tarball (no brew needed).
+          if ! command -v glslangValidator >/dev/null; then
+            curl -fsSL "https://github.com/KhronosGroup/glslang/releases/download/main-tot/glslang-main-macos-universal-release.tar.gz" -o /tmp/glslang.tar.gz
+            mkdir -p /tmp/glslang
+            tar -xzf /tmp/glslang.tar.gz -C /tmp/glslang
+            GLSLANG_BIN="$(find /tmp/glslang -type f -name glslangValidator | head -1)"
+            [ -n "$GLSLANG_BIN" ] || { echo "missing glslangValidator in release tarball"; exit 1; }
+            ln -sf "$GLSLANG_BIN" "$TOOLCHAIN_DIR/glslangValidator"
+          fi
+
           # Fail fast, naming the tool, before building.
           ok=1
           for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool \
-                   mformat mcopy ipsw unifdef zstd; do
+                   mformat mcopy ipsw unifdef zstd bison glslangValidator; do
             command -v "$t" >/dev/null || { echo "missing tool: $t"; ok=0; }
           done
           for t in lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
