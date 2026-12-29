@@ -218,7 +218,7 @@ jobs:
           [ -x "$LLVM_PREFIX/bin/clang" ] || LLVM_PREFIX="/usr/local/opt/llvm@20"
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
-          export PATH="$PATH:$TOOLCHAIN_DIR"
+          export PATH="$TOOLCHAIN_DIR:$PATH"
           # Homebrew's llvm@22 on Intel has clang but no lld-link, and LLVM 22's
           # official macOS tarball is arm64-only. Use the official LLVM 15.0.7
           # macOS x86_64 tarball as a complete, version-matched CLANGPDB toolchain.
@@ -291,6 +291,17 @@ jobs:
             [ -x /tmp/glslang/bin/glslang ] || { echo "missing glslang binary in release tarball"; exit 1; }
             ln -sf /tmp/glslang/bin/glslang "$TOOLCHAIN_DIR/glslangValidator"
           fi
+
+          # LLVM 15 must be first on PATH for EDK II CLANGPDB, but the host
+          # wpa_supplicant build needs Apple clang with its SDK builtin headers.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('device/drivers/Ath12kWifi/tools/build-supplicant.py')
+          s = p.read_text()
+          old = 'compiler = shutil.which("clang")'
+          if old in s:
+              p.write_text(s.replace(old, 'compiler = "/usr/bin/clang"'))
+          PY
 
           # Fail fast, naming the tool, before building.
           ok=1
