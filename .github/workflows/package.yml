@@ -287,9 +287,8 @@ jobs:
             curl -fsSL "https://github.com/KhronosGroup/glslang/releases/download/main-tot/glslang-main-macos-universal-release.tar.gz" -o /tmp/glslang.tar.gz
             mkdir -p /tmp/glslang
             tar -xzf /tmp/glslang.tar.gz -C /tmp/glslang
-            GLSLANG_BIN="$(find /tmp/glslang -type f -name glslangValidator | head -1)"
-            [ -n "$GLSLANG_BIN" ] || { echo "missing glslangValidator in release tarball"; exit 1; }
-            ln -sf "$GLSLANG_BIN" "$TOOLCHAIN_DIR/glslangValidator"
+            [ -x /tmp/glslang/bin/glslang ] || { echo "missing glslang binary in release tarball"; exit 1; }
+            ln -sf /tmp/glslang/bin/glslang "$TOOLCHAIN_DIR/glslangValidator"
           fi
 
           # Fail fast, naming the tool, before building.
