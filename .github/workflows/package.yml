@@ -218,6 +218,7 @@ jobs:
           [ -x "$LLVM_PREFIX/bin/clang" ] || LLVM_PREFIX="/usr/local/opt/llvm@20"
           TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
           mkdir -p "$TOOLCHAIN_DIR"
+          export PATH="$TOOLCHAIN_DIR:$PATH"
           # Homebrew's llvm@22 on Intel has clang but no lld-link, and LLVM 22's
           # official macOS tarball is arm64-only. Use the official LLVM 15.0.7
           # macOS x86_64 tarball as a complete, version-matched CLANGPDB toolchain.
