@@ -1,20 +1,17 @@
 name: runner-probe
 on: workflow_dispatch
 jobs:
-  inventory:
+  paths:
     runs-on: macos-26-intel
     steps:
       - run: |
-          echo "=== Xcode ==="
-          ls -d /Applications/Xcode* 2>/dev/null || true
-          X=$(ls -d /Applications/Xcode_26.*.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin 2>/dev/null | head -1)
-          echo "TC=$X"
-          for t in clang llvm-lib llvm-rc llvm-nm llvm-objcopy lld-link lld; do
-            echo "TC $t: $([ -x "$X/$t" ] && echo YES || echo NO)"
-          done
-          echo "=== PATH tools ==="
-          for t in clang xcodebuild make git ninja cmake dtc fdtget fdtput aea compression_tool mformat mcopy ipsw unifdef zstd bison rustup cargo python3 pkgconf; do
-            echo "TOOL $t: $(command -v $t || echo MISSING)"
-          done
-          echo "=== brew list ==="
-          brew list --formula 2>/dev/null | head -100
+          echo "=== llvm@22 ==="
+          ls -l /usr/local/opt/llvm@22/bin/{clang,llvm-lib,llvm-rc,llvm-nm,llvm-objcopy,lld-link,lld} 2>&1 || true
+          echo "=== lld opt ==="
+          ls -l /usr/local/opt/lld/bin/ 2>&1 | head -20 || true
+          echo "=== opt dirs ==="
+          ls -d /usr/local/opt/{dtc,mtools,glslang,openssl@3,bison,llvm@20,llvm@22,lld} 2>&1 || true
+          echo "=== xcode dtc ==="
+          ls -l /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/dtc /usr/bin/dtc /usr/local/bin/dtc 2>&1 || true
+          echo "=== more tools ==="
+          for t in glslangValidator pkg-config openssl curl; do echo "TOOL $t: $(command -v $t || echo MISSING)"; done
