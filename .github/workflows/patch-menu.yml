@@ -72,7 +72,10 @@ jobs:
               new = b'timeout=30 \n'
               assert fat.count(old) == 1, 'menu timeout line not unique'
               patched = fat.replace(old, new, 1)
-              assert len(patched) == len(fat)
+              old_def = b'default = "xnu"\n'
+              new_def = b'default="install"\n'
+              assert fat.count(old_def) == 1, 'menu default line not unique'
+              patched = patched.replace(old_def, new_def, 1)
               (td/'fat2').write_bytes(patched)
               subprocess.run([str(TC), '-e', '--uefi', '-q', '-o', str(td/'chunk2'), str(td/'fat2')], check=True)
               comp = (td/'chunk2').read_bytes()
