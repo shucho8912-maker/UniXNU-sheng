@@ -225,6 +225,15 @@ jobs:
           curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/clang+llvm-15.0.7-x86_64-apple-darwin21.0.tar.xz" -o /tmp/llvm15.tar.xz
           mkdir -p /tmp/llvm15
           tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15 --strip-components=2 clang+llvm-15.0.7-x86_64-apple-darwin21.0/bin
+          # EDK II CLANGPDB compiles C sources that include <stdint.h>; LLVM 15
+          # clang needs its own resource-dir builtin headers next to the binary.
+          mkdir -p /tmp/llvm15/lib/clang/15.0.7 "$(dirname "$TOOLCHAIN_DIR")/lib/clang" /tmp/lib/clang
+          tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15/lib/clang/15.0.7 \
+            --strip-components=4 clang+llvm-15.0.7-x86_64-apple-darwin21.0/lib/clang/15.0.7/include
+          ln -sfn /tmp/llvm15/lib/clang/15.0.7 "$(dirname "$TOOLCHAIN_DIR")/lib/clang/15.0.7"
+          ln -sfn /tmp/llvm15/lib/clang/15.0.7 /tmp/lib/clang/15.0.7
+          [ -f /tmp/llvm15/lib/clang/15.0.7/include/stdint.h ] || { echo "missing LLVM 15 stdint.h"; exit 1; }
+          echo "LLVM 15 builtin headers: /tmp/llvm15/lib/clang/15.0.7/include"
           for name in clang lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-size llvm-readelf; do
             [ -x "/tmp/llvm15/$name" ] || { echo "missing LLVM 15 tool: $name"; exit 1; }
             ln -sf "/tmp/llvm15/$name" "$TOOLCHAIN_DIR/$name"
