@@ -103,9 +103,9 @@ jobs:
           body = gz + dtb
           pad = (-len(body)) % 4096
           head = bytearray(raw[:4096])
-          struct.pack_into('<I', head, 8, len(gz))
+          struct.pack_into('<I', head, 8, len(body))
           result = bytes(head) + body + bytes(pad)
-          assert len(result) <= 176 * 1024 * 1024
+          assert len(result) == len(raw), (len(result), len(raw))
           out.write_bytes(result)
           print('WROTE', out, len(result), hashlib.sha256(result).hexdigest())
           print('source sha256', hashlib.sha256(raw).hexdigest())
