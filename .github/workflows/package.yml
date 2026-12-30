@@ -374,6 +374,35 @@ jobs:
           p.write_text(s.replace(old, 'static const char wanted[] = "unixnu";'))
           print('ShengUfs root partition: unixnu')
           PY
+          # LLVM 15 clang/lld-link must stay first on PATH for EDK II CLANGPDB,
+          # but its freestanding aarch64 -Oz panic screen is 14 bytes larger
+          # than the kernel cave padding. Build just that cave with the runner's
+          # LLVM 22 clang/ld.lld, matching the upstream arm64 toolchain.
+          python3 - <<'PY'
+          import textwrap
+          from pathlib import Path
+          p = Path('UniXNU/scripts/patch-xnu-entry-probe.py')
+          s = p.read_text()
+          marker = 'def assemble_c('
+          inject = textwrap.dedent("""\
+          # Intel runner keeps LLVM 15 clang/lld-link for EDK II CLANGPDB,
+          # while the freestanding panic-screen cave uses LLVM 22 like upstream.
+          _LLVM22_BIN = '/usr/local/opt/llvm@22/bin'
+          _orig_tool = tool
+          def tool(name, hint=''):
+              if name in ('clang', 'ld.lld'):
+                  cand = _LLVM22_BIN + '/' + name
+                  if __import__('os').path.isfile(cand):
+                      return cand
+              return _orig_tool(name, hint)
+
+          """)
+          if '_LLVM22_BIN' not in s:
+              if marker not in s:
+                  raise SystemExit('patch-xnu-entry-probe.py layout changed')
+              p.write_text(s.replace(marker, inject + marker, 1))
+          print('XNU panic cave assembler: LLVM 22 clang/ld.lld')
+          PY
 
           # Fail fast, naming the tool, before building.
           ok=1
