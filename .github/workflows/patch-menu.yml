@@ -28,7 +28,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 18238913194 -R "${{ github.repository }}" -n images-macos-16k-12gb -D /tmp/orig
+          gh run download 52726204161 -R "${{ github.repository }}" -n images-macos-16k-12gb -D /tmp/orig
           find /tmp/orig -type f -printf '%p %s\n'
 
       - name: Patch unixnu.toml to timeout=30
