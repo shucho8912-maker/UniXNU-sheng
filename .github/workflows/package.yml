@@ -225,7 +225,7 @@ jobs:
           curl -fsSL "https://github.com/llvm/llvm-project/releases/download/llvmorg-15.0.7/clang+llvm-15.0.7-x86_64-apple-darwin21.0.tar.xz" -o /tmp/llvm15.tar.xz
           mkdir -p /tmp/llvm15
           tar -xJf /tmp/llvm15.tar.xz -C /tmp/llvm15 --strip-components=2 clang+llvm-15.0.7-x86_64-apple-darwin21.0/bin
-          for name in clang lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+          for name in clang lld-link llvm-lib llvm-rc llvm-nm llvm-objcopy llvm-size llvm-readelf; do
             [ -x "/tmp/llvm15/$name" ] || { echo "missing LLVM 15 tool: $name"; exit 1; }
             ln -sf "/tmp/llvm15/$name" "$TOOLCHAIN_DIR/$name"
           done
@@ -252,6 +252,21 @@ jobs:
           ln -sf "$MACHO_NM" "$TOOLCHAIN_DIR/llvm-nm"
           echo "Mach-O llvm-nm: $MACHO_NM"
           "$TOOLCHAIN_DIR/llvm-nm" --version | head -1
+          # patch-xnu-entry-probe.py links freestanding aarch64 caves with ld.lld
+          # against clang 15 objects; prefer the version-matched LLVM 15 ld.lld,
+          # falling back to the Mach-O toolchain's ld.lld. EDK II CLANGPDB uses
+          # lld-link, so adding ld.lld does not affect UEFI linking.
+          if [ -x "/tmp/llvm15/ld.lld" ]; then
+            ln -sf "/tmp/llvm15/ld.lld" "$TOOLCHAIN_DIR/ld.lld"
+            echo "LLVM 15 ld.lld: /tmp/llvm15/ld.lld"
+          else
+            MACHO_LD_LLD="$(dirname "$MACHO_OBJCOPY")/ld.lld"
+            [ -x "$MACHO_LD_LLD" ] || MACHO_LD_LLD="$(xcrun --find ld.lld 2>/dev/null || true)"
+            [ -n "$MACHO_LD_LLD" ] && [ -x "$MACHO_LD_LLD" ] || { echo "missing Mach-O ld.lld"; exit 1; }
+            ln -sf "$MACHO_LD_LLD" "$TOOLCHAIN_DIR/ld.lld"
+            echo "Mach-O ld.lld: $MACHO_LD_LLD"
+          fi
+          "$TOOLCHAIN_DIR/ld.lld" --version | head -1
           # Many build scripts call `brew --prefix llvm` and use its absolute bin/
           # path rather than PATH. On this runner that prefix exists but lacks
           # llvm-objcopy; mirror the Mach-O capable tool set into it.
@@ -259,7 +274,7 @@ jobs:
           if [ -n "$BREW_LLVM" ] && [ ! -x "$BREW_LLVM/bin/llvm-objcopy" ]; then
             MACHO_BIN="$(dirname "$MACHO_OBJCOPY")"
             mkdir -p "$BREW_LLVM/bin"
-            for name in llvm-objcopy llvm-objdump llvm-as llvm-nm llvm-ar llvm-ranlib llvm-strip llvm-config clang clang++; do
+            for name in llvm-objcopy llvm-objdump llvm-as llvm-nm llvm-ar llvm-ranlib llvm-strip llvm-config ld.lld clang clang++; do
               if [ -x "$MACHO_BIN/$name" ] && [ ! -e "$BREW_LLVM/bin/$name" ]; then
                 ln -sf "$MACHO_BIN/$name" "$BREW_LLVM/bin/$name"
               fi
