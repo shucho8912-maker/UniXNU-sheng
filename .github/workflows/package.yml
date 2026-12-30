@@ -245,6 +245,13 @@ jobs:
           done
           [ -n "$MACHO_OBJCOPY" ] || { echo "no Mach-O capable llvm-objcopy found"; exit 1; }
           "$TOOLCHAIN_DIR/llvm-objcopy" --version | head -1
+          # patch-xnu-entry-probe.py resolves llvm-nm from PATH and needs to
+          # read the final Mach-O kernel; EDK II CLANGPDB does not use llvm-nm.
+          MACHO_NM="$(dirname "$MACHO_OBJCOPY")/llvm-nm"
+          [ -x "$MACHO_NM" ] || { echo "missing Mach-O llvm-nm: $MACHO_NM"; exit 1; }
+          ln -sf "$MACHO_NM" "$TOOLCHAIN_DIR/llvm-nm"
+          echo "Mach-O llvm-nm: $MACHO_NM"
+          "$TOOLCHAIN_DIR/llvm-nm" --version | head -1
           # Many build scripts call `brew --prefix llvm` and use its absolute bin/
           # path rather than PATH. On this runner that prefix exists but lacks
           # llvm-objcopy; mirror the Mach-O capable tool set into it.
