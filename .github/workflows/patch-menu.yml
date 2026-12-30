@@ -79,24 +79,24 @@ jobs:
 
           print('chunk 177 old/new compressed:', tl, len(comp))
           delta = len(comp) - tl
-          assert delta <= 549, f'container slack exceeded: {delta}'
+          assert 0 < delta <= 549, f'unexpected container growth: {delta}'
 
-          # Rebuild decompressed UEFI FD region: keep all chunks, replace/shift chunk 177.
+          # Rebuild decompressed UEFI FD region: shift chunks after target by
+          # delta, replace chunk 177, and consume delta bytes of trailing slack.
           prefix = fd[:off]
           old_end = max(o+l for o,l in table)
           container = bytearray(fd[off:off+old_end])
-          if delta > 0:
-              # shift every chunk after target forward, update table offsets
-              for i in range(target+1, count):
-                  o, l = table[i]
-                  assert o >= table[target][0] + table[target][1]
-                  container[o+delta:o+delta+l] = container[o:o+l]
-                  table[i][0] = o + delta
-          container[table[target][0]:table[target][0]+tl] = comp + bytes(abs(delta))
+          for i in range(target+1, count):
+              o, l = table[i]
+              assert o >= table[target][0] + table[target][1]
+              container[o+delta:o+delta+l] = container[o:o+l]
+              table[i][0] = o + delta
+          o177 = table[target][0]
+          container[o177:o177+tl+delta] = comp
           table[target][1] = len(comp)
           for i, (o, l) in enumerate(table):
               struct.pack_into('<II', container, 24 + 8*i, o, l)
-          new_fd = prefix + bytes(container) + fd[off+old_end:]
+          new_fd = prefix + bytes(container) + fd[off+old_end+delta:]
           assert len(new_fd) == len(fd), (len(new_fd), len(fd))
 
           gz = gzip.compress(new_fd, compresslevel=9, mtime=0)
