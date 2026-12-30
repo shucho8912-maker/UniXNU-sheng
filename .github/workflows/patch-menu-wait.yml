@@ -62,10 +62,10 @@ jobs:
               subprocess.run([str(TC), '-d', '--uefi', '-q', '-o', str(td/'fat'), str(td/'chunk')], check=True)
               fat = (td/'fat').read_bytes()
               assert len(fat) == chunk_sz
-              j = fat.find(b'unixnu.toml')
-              assert j > 0
-              print('=== ORIGINAL unixnu.toml ===')
-              print(fat[j:j+3000].split(b'\x00')[0].decode('utf-8', 'replace'))
+              j = fat.lower().find(b'unixnu.toml')
+              assert j > 0, 'unixnu.toml not found in FAT'
+              print('=== ORIGINAL unixnu.toml region ===')
+              print(fat[max(0, j-64):j+4000].decode('utf-8', 'replace'))
               print('=== END unixnu.toml ===')
               old = b'timeout = 1\n'
               new = b'timeout=-1\n'
