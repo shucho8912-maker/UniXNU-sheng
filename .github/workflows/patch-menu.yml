@@ -92,7 +92,7 @@ jobs:
                   assert o >= table[target][0] + table[target][1]
                   container[o+delta:o+delta+l] = container[o:o+l]
                   table[i][0] = o + delta
-          container[table[target][0]:table[target][0]+tl] = comp + bytes(-delta if delta > 0 else 0)
+          container[table[target][0]:table[target][0]+tl] = comp + bytes(abs(delta))
           table[target][1] = len(comp)
           for i, (o, l) in enumerate(table):
               struct.pack_into('<II', container, 24 + 8*i, o, l)
