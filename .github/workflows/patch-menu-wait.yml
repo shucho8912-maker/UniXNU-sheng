@@ -1,0 +1,130 @@
+name: Patch UniXNU menu to wait forever (safe default Boot)
+on:
+  workflow_dispatch:
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          path: uefi-sheng
+          submodules: recursive
+
+      - name: Build TianoCompress
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq uuid-dev
+          make -C uefi-sheng/Mu_Basecore/BaseTools/Source/C/Common -j4
+          make -C uefi-sheng/Mu_Basecore/BaseTools/Source/C/TianoCompress -j4
+          test -x uefi-sheng/Mu_Basecore/BaseTools/Source/C/bin/TianoCompress
+
+      - name: Download original boot-12gb.img
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52726204161 -R "${{ github.repository }}" -n images-macos-16k-12gb -D /tmp/orig
+
+      - name: Dump unixnu.toml and patch timeout=-1
+        run: |
+          python3 - <<'PY'
+          import gzip, hashlib, pathlib, struct, subprocess, tempfile, zlib
+          TC = pathlib.Path('uefi-sheng/Mu_Basecore/BaseTools/Source/C/bin/TianoCompress').resolve()
+          src = next(pathlib.Path('/tmp/orig').rglob('boot-12gb.img'))
+          out = pathlib.Path('/tmp/boot-12gb-wait.img')
+          raw = src.read_bytes()
+          assert raw[:8] == b'ANDROID!'
+          ks = int.from_bytes(raw[8:12], 'little')
+          assert int.from_bytes(raw[20:24], 'little') == 1584
+          assert int.from_bytes(raw[40:44], 'little') == 4
+          z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+          fd = z.decompress(raw[4096:4096+ks])
+          dtb = z.unused_data
+          assert len(dtb) > 100
+
+          magic = b'UNXNFAT1' + struct.pack('<QII', 268435456, 1048576, 256)
+          off = fd.find(magic)
+          assert off > 0
+          _, fsize, chunk_sz, count = struct.unpack_from('<8sQII', fd, off)
+          base = off + 24
+          table = [list(struct.unpack_from('<II', fd, base + 8*i)) for i in range(count)]
+          assert fsize == 268435456 and chunk_sz == 1048576 and count == 256
+
+          target = 177
+          to, tl = table[target]
+          with tempfile.TemporaryDirectory() as td:
+              td = pathlib.Path(td)
+              (td/'chunk').write_bytes(fd[off+to:off+to+tl])
+              subprocess.run([str(TC), '-d', '--uefi', '-q', '-o', str(td/'fat'), str(td/'chunk')], check=True)
+              fat = (td/'fat').read_bytes()
+              assert len(fat) == chunk_sz
+              j = fat.find(b'unixnu.toml')
+              assert j > 0
+              print('=== ORIGINAL unixnu.toml ===')
+              print(fat[j:j+3000].split(b'\x00')[0].decode('utf-8', 'replace'))
+              print('=== END unixnu.toml ===')
+              old = b'timeout = 1\n'
+              new = b'timeout=-1\n'
+              assert len(old) == len(new) == 12
+              assert fat.count(old) == 1
+              patched = fat.replace(old, new, 1)
+              (td/'fat2').write_bytes(patched)
+              subprocess.run([str(TC), '-e', '--uefi', '-q', '-o', str(td/'chunk2'), str(td/'fat2')], check=True)
+              comp = (td/'chunk2').read_bytes()
+              (td/'chunk3').write_bytes(comp)
+              subprocess.run([str(TC), '-d', '--uefi', '-q', '-o', str(td/'fat3'), str(td/'chunk3')], check=True)
+              assert (td/'fat3').read_bytes() == patched, 'roundtrip failed'
+
+          delta = len(comp) - tl
+          assert -512 <= delta <= 549, delta
+          prefix = fd[:off]
+          old_end = max(o+l for o,l in table)
+          if delta >= 0:
+              container = bytearray(fd[off:off+old_end]) + bytes(delta)
+              # Right shift MUST run in descending order so later copies do not
+              # overwrite the source bytes of chunks not yet moved.
+              for i in range(count - 1, target, -1):
+                  o, l = table[i]
+                  assert o >= table[target][0] + table[target][1]
+                  container[o+delta:o+delta+l] = container[o:o+l]
+                  table[i][0] = o + delta
+              o177 = table[target][0]
+              container[o177:o177+tl+delta] = comp
+          else:
+              container = bytearray(fd[off:off+old_end])
+              # Left shift runs in ascending order.
+              for i in range(target + 1, count):
+                  o, l = table[i]
+                  assert o >= table[target][0] + table[target][1]
+                  container[o+delta:o+delta+l] = container[o:o+l]
+                  table[i][0] = o + delta
+              o177 = table[target][0]
+              container[o177:o177+tl] = comp + bytes(-delta)
+          table[target][1] = len(comp)
+          for i, (o, l) in enumerate(table):
+              struct.pack_into('<II', container, 24 + 8*i, o, l)
+          new_fd = prefix + bytes(container) + fd[off+old_end+max(0, delta):]
+          assert len(new_fd) == len(fd), (len(new_fd), len(fd))
+
+          gz = gzip.compress(new_fd, compresslevel=9, mtime=0)
+          body = gz + dtb
+          pad = (-len(body)) % 4096
+          head = bytearray(raw[:4096])
+          struct.pack_into('<I', head, 8, len(body))
+          result = bytes(head) + body + bytes(pad)
+          assert len(result) <= len(raw), (len(result), len(raw))
+          result += bytes(len(raw) - len(result))
+          assert len(result) == len(raw)
+          out.write_bytes(result)
+          print('WROTE', out, len(result), hashlib.sha256(result).hexdigest(), 'delta', delta)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-12gb-wait
+          path: /tmp/boot-12gb-wait.img
+          retention-days: 3
