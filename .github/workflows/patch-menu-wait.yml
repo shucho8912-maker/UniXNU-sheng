@@ -72,7 +72,8 @@ jobs:
               assert len(old) == 12
               assert fat.count(old) == 1
               assert fat.count(b'default = "xnu"\n') == 1
-              patched = fat.replace(old, new, 1)
+              patched = fat.replace(old, new, 1)[:chunk_sz]
+              assert len(patched) == chunk_sz
               (td/'fat2').write_bytes(patched)
               subprocess.run([str(TC), '-e', '--uefi', '-q', '-o', str(td/'chunk2'), str(td/'fat2')], check=True)
               comp = (td/'chunk2').read_bytes()
