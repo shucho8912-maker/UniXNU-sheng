@@ -68,8 +68,8 @@ jobs:
               print(fat[max(0, j-32):j+400].decode('utf-8', 'replace'))
               print('=== END unixnu.toml ===')
               old = b'timeout = 1\n'
-              new = b'timeout=-1 \n'
-              assert len(old) == len(new) == 12
+              new = b'timeout=-1 \nfallback_timeout = 300\n'
+              assert len(old) == 12
               assert fat.count(old) == 1
               assert fat.count(b'default = "xnu"\n') == 1
               patched = fat.replace(old, new, 1)
