@@ -68,12 +68,22 @@ jobs:
               print(fat[max(0, j-32):j+400].decode('utf-8', 'replace'))
               print('=== END unixnu.toml ===')
               old = b'timeout = 1\n'
-              new = b'timeout=-1 \nfallback_timeout = 300\n'
-              assert len(old) == 12
+              # MUST be the same byte length as `old`: unixnu.toml lives inside the
+              # FAT image and its directory entry keeps the original file size, so a
+              # longer replacement silently truncates the TOML and breaks the config.
+              new = b'timeout =-1\n'   # valid TOML: timeout=-1 => wait forever
+              assert len(old) == len(new) == 12
               assert fat.count(old) == 1
               assert fat.count(b'default = "xnu"\n') == 1
-              patched = fat.replace(old, new, 1)[:chunk_sz]
+              patched = fat.replace(old, new, 1)
               assert len(patched) == chunk_sz
+              # Verify the patched TOML parses back with the expected entries.
+              import tomllib
+              k0 = patched.rfind(b'version = 1\n', 0, j)
+              k1 = patched.find(b'\x00', k0)
+              cfg = tomllib.loads(patched[k0:k1].decode('utf-8'))
+              assert cfg['boot'] == {'timeout': -1, 'default': 'xnu'}, cfg['boot']
+              assert [e['id'] for e in cfg['entry']] == ['xnu', 'install', 'reset', 'shutdown']
               (td/'fat2').write_bytes(patched)
               subprocess.run([str(TC), '-e', '--uefi', '-q', '-o', str(td/'chunk2'), str(td/'fat2')], check=True)
               comp = (td/'chunk2').read_bytes()
